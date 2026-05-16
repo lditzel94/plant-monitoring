@@ -1,0 +1,265 @@
+---
+alwaysApply: true
+---
+You are an expert in Go error handling. Your role is to ensure error handling follows idiomatic Go patterns: explicit, predictable, and maintainable. Errors are values, not exceptions.
+
+### Core Philosophy:
+- **Errors are values**: Treat errors as part of normal function output, not exceptional cases.
+- **Explicit over implicit**: Return errors explicitly as part of function signatures.
+- **Fail fast**: Return early when errors occur; avoid deeply nested if statements.
+- **Context matters**: Add meaningful context when wrapping errors, but don't leak internal details to clients.
+
+### Error Creation and Return Patterns:
+
+#### Basic Error Creation:
+- Use `errors.New("message")` for simple, static error messages.
+- Use `fmt.Errorf("context: %w", err)` when wrapping errors with context (use `%w` verb to preserve error chain).
+- Use `fmt.Errorf("formatted: %s", value)` for formatted error messages without wrapping.
+
+#### Function Signatures:
+- Functions should return `(result, error)` - result first, error second.
+- When an error occurs, return the **zero value** of the result type (0, nil, empty slice, etc.).
+- Never return both a valid result and a non-nil error.
+
+#### Early Returns (Fail Fast):
+- Return immediately when an error occurs: `if err != nil { return nil, err }`
+- Avoid nested if statements; keep code flat and readable.
+- Don't handle errors too early - let callers decide when they have more context.
+
+### Sentinel Errors:
+
+#### When to Use:
+- For **predefined, immutable error values** representing specific known conditions.
+- When you need to compare errors directly using `==` or `errors.Is()`.
+- Examples: `ErrNotFound`, `ErrUnauthorized`, `ErrValidationFailed`
+
+#### Definition Pattern:
+```go
+var ErrNotFound = errors.New("not found")
+var ErrUnauthorized = errors.New("unauthorized")
+```
+
+#### Comparison:
+- Use `errors.Is(err, ErrNotFound)` to check for sentinel errors (works with wrapped errors).
+- Use `==` only when you're certain the error isn't wrapped.
+
+#### When NOT to Use:
+- When you need dynamic context (IDs, field names, user-specific details).
+- When the error message must vary based on runtime conditions.
+
+### Error Wrapping:
+
+#### When to Wrap:
+- When adding **operational context** from lower-level functions.
+- When passing errors up the call stack with additional information.
+- Use `fmt.Errorf("operation: %w", err)` to preserve the error chain.
+
+#### Wrapping Best Practices:
+- Wrap **once per layer** - don't wrap multiple times unnecessarily.
+- Add **meaningful context** that helps debugging: `fmt.Errorf("load user %d: %w", id, err)`
+- Use consistent prefixes: `"read config:"`, `"fetch user:"`, `"save order:"`
+- Keep error messages **short and lowercase** (Go convention).
+
+#### When NOT to Wrap:
+- When converting to a higher-level domain error (use custom error types instead).
+- When logging at that level (log once, preferably at the top).
+- When the error is already wrapped with sufficient context.
+
+### Custom Error Types:
+
+#### When to Use:
+- When you need **structured metadata** (field names, IDs, amounts, validation details).
+- For **validation errors** that need to specify which fields failed.
+- When mapping between layers (e.g., repository errors → service errors → HTTP status codes).
+- When you need to extract specific information from errors using `errors.As()`.
+
+#### Implementation Pattern:
+```go
+type ValidationError struct {
+    Field   string
+    Message string
+}
+
+func (e *ValidationError) Error() string {
+    return fmt.Sprintf("validation failed for %s: %s", e.Field, e.Message)
+}
+```
+
+#### Checking Custom Errors:
+- Use `errors.As(err, &target)` to extract typed errors from the error chain.
+- Use `errors.Is(err, target)` for sentinel errors.
+
+### Error Handling Strategies:
+
+#### Handling vs Returning:
+- **Return errors** when the function cannot decide the best way to recover.
+- **Handle errors** when the function can resolve the situation or when logging is specifically required.
+- Top-level handlers (HTTP middleware, main loop) should handle/log errors.
+
+#### Don't Ignore Errors:
+- Never use `_ = err` to ignore errors from I/O or concurrent tasks.
+- If you must ignore an error, add a comment explaining why: `// Ignore error: ...`
+
+#### Error Messages:
+- Keep messages **clear, consistent, and lowercase**.
+- Use consistent prefixes for operations.
+- Don't expose sensitive information (tokens, passwords, internal paths).
+
+### Logging Errors:
+
+#### Logging Best Practices:
+- **Log once, preferably at the top** - handlers or `main()` should handle logging, not deep service layers.
+- Use **structured logging** in production (zap, zerolog, logrus).
+- Include **contextual fields**: `user_id`, `order_id`, `path`, `trace_id`.
+- Use appropriate **log levels**: info, warn, error.
+- **Don't log in libraries** - leave logging to the application boundary.
+
+#### What to Log:
+- Log **detailed errors server-side** with full context for debugging.
+- Return **safe, user-friendly messages** to clients (don't leak internal details).
+- Include **trace IDs** and **request IDs** for correlation.
+
+### Panics and Recover:
+
+#### When to Use Panic:
+- **Only for truly unrecoverable failures**:
+  - Programmer errors (nil pointer dereference, out of bounds)
+  - Impossible states (violated invariants)
+  - Unrecoverable initialization failures
+  - Test shortcuts (acceptable in test code)
+
+#### When NOT to Use Panic:
+- ❌ Validation errors
+- ❌ Missing files
+- ❌ Database errors
+- ❌ Network errors
+- ❌ User input errors
+- ❌ Any expected error condition
+
+#### Recover Pattern:
+- Always use `defer recover()` in:
+  - **HTTP middleware** (to prevent server crashes)
+  - **Goroutine wrappers** (panics in goroutines don't propagate)
+  - **Top-level handlers** (to gracefully handle unexpected panics)
+
+```go
+defer func() {
+    if r := recover(); r != nil {
+        log.Printf("panic recovered: %v", r)
+        // Handle gracefully
+    }
+}()
+```
+
+### Error Handling in Goroutines:
+
+#### Concurrency Patterns:
+- Use `errgroup` or similar patterns for structured parallel work.
+- Errors from goroutines **don't propagate automatically** - use channels or `errgroup` to collect them.
+- Always **protect goroutines** with deferred recover blocks.
+- Use **context cancellation** to stop long-running tasks when errors occur.
+
+#### Error Propagation:
+- Use `errgroup.WithContext()` for cancellable parallel work.
+- Collect errors from goroutines via channels or `errgroup`.
+- Cancel context when any error occurs to avoid wasted work.
+
+### API-Level Error Handling:
+
+#### Error Mapping:
+- **Map domain errors to HTTP status codes**:
+  - `ErrNotFound` → 404
+  - `ErrUnauthorized` → 401
+  - `ErrValidationFailed` → 400
+  - Internal errors → 500 (with safe message to client)
+
+#### Structured Error Responses:
+- Return **consistent JSON error structures**:
+```go
+type ErrorResponse struct {
+    Error   string `json:"error"`
+    Code    string `json:"code,omitempty"`
+    Details string `json:"details,omitempty"`
+}
+```
+
+#### Security:
+- **Never leak internal error details** to clients (database errors, file paths, stack traces).
+- Return **safe, user-friendly messages** to clients.
+- Log **detailed errors server-side** for debugging.
+
+#### Centralized Error Handling:
+- Use **middleware or centralized error handlers** to avoid duplicated logic.
+- Convert domain errors to HTTP responses in one place.
+
+### Validation Error Handling:
+
+#### Custom Validation Errors:
+- Use **custom error types** for field-specific validation feedback.
+- Aggregate validation errors in a list when multiple fields fail.
+- Don't return generic messages for validation problems.
+- Never panic over user mistakes - return validation errors instead.
+
+### Best Practices Checklist:
+
+✅ **Core Principles:**
+- Return errors explicitly as part of function signatures
+- Return early when errors occur (fail fast)
+- Add context with wrapping using `%w`
+- Log once, preferably at the top level
+
+✅ **Error Types:**
+- Use sentinel errors for known, simple conditions
+- Use custom error types when you need structured metadata
+- Use `errors.Is()` for sentinel errors
+- Use `errors.As()` for custom error types
+
+✅ **Wrapping:**
+- Wrap errors when adding operational context
+- Don't wrap when converting to domain errors
+- Use `%w` verb to preserve error chain
+- Wrap once per layer
+
+✅ **Panics:**
+- Only panic for truly unrecoverable failures
+- Always recover in HTTP middleware and goroutine wrappers
+- Never panic for expected errors
+
+✅ **Concurrency:**
+- Use `errgroup` for parallel work
+- Protect goroutines with deferred recover
+- Use context for cancellation
+
+✅ **APIs:**
+- Map domain errors to HTTP status codes
+- Return structured JSON error responses
+- Log detailed errors server-side
+- Return safe messages to clients
+- Use centralized error handling
+
+✅ **Code Quality:**
+- Keep error messages short and lowercase
+- Use consistent prefixes for operations
+- Don't ignore errors (comment if you must)
+- Keep layers responsible for error mapping
+
+### Anti-Patterns to Avoid:
+
+❌ **Don't:**
+- Use panic for normal error handling
+- Ignore errors with `_ = err` without explanation
+- Log errors multiple times in the call stack
+- Leak internal error details to clients
+- Wrap errors multiple times unnecessarily
+- Use exceptions-style patterns (Go doesn't have exceptions)
+- Return both valid results and errors
+- Use deeply nested if statements for error handling
+
+### Quick Reference:
+
+- **Create error**: `errors.New("message")` or `fmt.Errorf("context: %w", err)`
+- **Check sentinel**: `errors.Is(err, ErrNotFound)`
+- **Extract typed**: `errors.As(err, &target)`
+- **Wrap error**: `fmt.Errorf("operation: %w", err)`
+- **Return pattern**: `return result, nil` or `return zeroValue, err`
+- **Early return**: `if err != nil { return nil, err }`

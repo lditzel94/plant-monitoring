@@ -1,0 +1,30 @@
+---
+alwaysApply: false
+---
+
+# Rule: No orphan goroutines
+pattern: "go\s+[^\n]+\(\)"
+message: "Avoid spawning anonymous goroutines without an owning Group/Supervisor. Use concurrency.Group.Go(fn) instead."
+severity: error
+files: ["**/*.go"]
+
+
+# Rule: ctx as first argument
+pattern: "func\s+\w+\([^)]*context.Context"
+message: "Top-level concurrent functions must accept context.Context as the first parameter."
+severity: warning
+files: ["**/*.go"]
+
+
+# Rule: No silent errors
+pattern: "_\s*=\s*err"
+message: "Do not ignore errors from I/O or concurrent tasks. Handle or return them."
+severity: warning
+files: ["**/*.go"]
+
+
+# Rule: Use Group/ErrGroup for parallel work
+pattern: "errgroup\.WithContext|NewGroup\("
+message: "Prefer errgroup/Group for structured parallel work so errors propagate and tasks are cancelled."
+severity: info
+files: ["**/*.go"]
