@@ -1,0 +1,259 @@
+openapi: 3.0.3
+info:
+  title: Plant Monitoring API
+  description: REST API for managing and monitoring plants via IoT sensors.
+  version: 0.1.0
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development
+
+tags:
+  - name: Plants
+    description: Plant management
+
+paths:
+  /plants:
+    get:
+      summary: List plants
+      tags: [Plants]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/PlantStatus'
+        - name: location
+          in: query
+          schema:
+            type: string
+          example: living-room
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: List of plants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Plant'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      summary: Create a plant
+      tags: [Plants]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlantRequest'
+            example:
+              species_id: "550e8400-e29b-41d4-a716-446655440000"
+              name: "My Monstera"
+              location: "living-room"
+              acquired_at: "2026-01-15T00:00:00Z"
+              metadata:
+                pot_size: "medium"
+                soil_type: "well-draining"
+      responses:
+        '201':
+          description: Plant created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /plants/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        example: "550e8400-e29b-41d4-a716-446655440001"
+
+    get:
+      summary: Get a plant
+      tags: [Plants]
+      responses:
+        '200':
+          description: Plant found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plant'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      summary: Delete a plant
+      tags: [Plants]
+      responses:
+        '204':
+          description: Plant deleted
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /plants/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        example: "550e8400-e29b-41d4-a716-446655440001"
+
+    put:
+      summary: Update plant status
+      tags: [Plants]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/PlantStatus'
+            example:
+              status: needs_care
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: status updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  schemas:
+    Plant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440001"
+        species_id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        name:
+          type: string
+          example: "My Monstera"
+        location:
+          type: string
+          example: "living-room"
+        acquired_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/PlantStatus'
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            pot_size: "medium"
+            soil_type: "well-draining"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PlantStatus:
+      type: string
+      enum: [healthy, needs_care, critical, dormant, deceased]
+      example: healthy
+
+    CreatePlantRequest:
+      type: object
+      required: [species_id, name, location]
+      properties:
+        species_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "My Monstera"
+        location:
+          type: string
+          example: "living-room"
+        acquired_at:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        details:
+          type: object
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: invalid request body
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: plant not found
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: internal server error

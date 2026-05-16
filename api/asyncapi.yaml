@@ -1,0 +1,107 @@
+asyncapi: 3.0.0
+
+info:
+  title: Plant Monitoring Event API
+  version: 0.1.0
+  description: MQTT messaging interface for IoT sensor data ingestion.
+
+servers:
+  development:
+    host: localhost:1883
+    protocol: mqtt
+    description: Local Mosquitto broker (development)
+
+channels:
+  sensors/{plantId}:
+    address: sensors/{plantId}
+    description: Sensor readings published by ESP32 controllers for a specific plant.
+    parameters:
+      plantId:
+        description: Unique identifier of the plant being monitored.
+    messages:
+      sensorReading:
+        $ref: '#/components/messages/SensorReading'
+
+operations:
+  receiveSensorReading:
+    action: receive
+    channel:
+      $ref: '#/channels/sensors~1{plantId}'
+    summary: Ingest a sensor reading from an ESP32 controller.
+    description: |
+      The application subscribes to `sensors/#` and processes all incoming
+      readings. Each MQTT message carries exactly one measured value. Devices
+      that measure multiple values publish one message per measurement type.
+
+components:
+  messages:
+    SensorReading:
+      name: SensorReading
+      title: Sensor Reading
+      summary: One measured sensor value from an ESP32 controller.
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/SensorReadingPayload'
+      examples:
+        - name: Soil moisture reading
+          payload:
+            plant_id: "550e8400-e29b-41d4-a716-446655440001"
+            sensor_id: "550e8400-e29b-41d4-a716-446655440002"
+            type: soil_moisture
+            value: 42.5
+            unit: percent
+            recorded_at: "2026-04-25T13:00:00Z"
+            metadata:
+              device_id: "esp32-greenhouse-001"
+              firmware_version: "1.2.3"
+        - name: Temperature reading
+          payload:
+            plant_id: "550e8400-e29b-41d4-a716-446655440001"
+            sensor_id: "550e8400-e29b-41d4-a716-446655440003"
+            type: temperature
+            value: 22.3
+            unit: celsius
+            recorded_at: "2026-04-25T13:00:00Z"
+
+  schemas:
+    SensorReadingPayload:
+      type: object
+      required: [plant_id, sensor_id, type, value, unit]
+      properties:
+        plant_id:
+          type: string
+          format: uuid
+          description: ID of the plant this reading belongs to.
+          example: "550e8400-e29b-41d4-a716-446655440001"
+        sensor_id:
+          type: string
+          format: uuid
+          description: Backend sensor ID for the physical sensor that produced this reading.
+          example: "550e8400-e29b-41d4-a716-446655440002"
+        type:
+          type: string
+          enum: [temperature, humidity, light, soil_moisture, soil_ph]
+          description: What this sensor reading measures.
+        value:
+          type: number
+          format: float
+          description: Measured numeric value.
+          example: 42.5
+        unit:
+          type: string
+          enum: [celsius, percent, lux, ph]
+          description: Unit for the measured value.
+          example: percent
+        recorded_at:
+          type: string
+          format: date-time
+          description: RFC3339 timestamp from the ESP32 when the value was sampled.
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+          description: Optional key-value pairs for diagnostics and hardware context.
+          example:
+            device_id: "esp32-greenhouse-001"
+            firmware_version: "1.2.3"
+            battery_level_pct: "85"
