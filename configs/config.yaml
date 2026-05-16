@@ -1,0 +1,74 @@
+# Plant Monitoring Backend Configuration
+
+app:
+  name: plant-monitoring
+  environment: development
+  version: 0.1.0
+  debug: true
+
+database:
+  host: localhost
+  port: 5432
+  user: postgres
+  password: postgres
+  database: plant_monitoring
+  sslmode: disable
+  maxopenconns: 25
+  maxidleconns: 5
+  connmaxlifetime: 15m
+  migrationspath: ./migrations
+
+mqtt:
+  brokerurl: tcp://localhost:1883
+  clientid: plant-monitoring
+  username: ""
+  password: ""
+  qos: 1
+  topics:
+    - sensors/#
+  retained: false
+  keepalive: 60s
+  connecttimeout: 10s
+
+http:
+  host: 0.0.0.0
+  port: 8080
+  readtimeout: 10s
+  writetimeout: 10s
+  idletimeout: 60s
+  shutdowntimeout: 30s
+  corsenabled: true
+  corsorigins:
+    - "*"
+
+observability:
+  logging:
+    level: debug
+    format: console
+    output: stdout
+  metrics:
+    enabled: true
+    port: 9090
+    path: /metrics
+    namespace: plant_monitoring
+  tracing:
+    enabled: false
+    provider: jaeger
+    endpoint: http://localhost:14268/api/traces
+    samplerate: 0.1
+    servicename: plant-monitoring
+
+llm:
+  provider: openai
+  apikey: ${LLM_API_KEY}
+  modelname: gpt-4
+  maxtokens: 2000
+  temperature: 0.7
+  timeout: 60s
+
+vision:
+  provider: openai
+  apikey: ${VISION_API_KEY}
+  endpoint: ""
+  timeout: 60s
+

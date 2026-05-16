@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Plant Monitoring - MQTT Dashboard</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: monospace; background: #1e1e1e; color: #d4d4d4; padding: 24px; }
+        h1 { color: #4ec9b0; margin-bottom: 16px; }
+        #status { display: inline-block; padding: 6px 14px; border-radius: 4px; margin-bottom: 16px; font-weight: bold; }
+        .connected { background: #1e4d2b; color: #4ec9b0; }
+        .disconnected { background: #4d1e1e; color: #f48771; }
+        .connecting { background: #4d3b1e; color: #ce9178; }
+        #controls { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; }
+        input { background: #2d2d2d; border: 1px solid #444; color: #d4d4d4; padding: 6px 10px; border-radius: 4px; width: 260px; font-family: monospace; }
+        button { background: #0e639c; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-family: monospace; }
+        button:hover { background: #1177bb; }
+        #clear-btn { background: #444; }
+        #clear-btn:hover { background: #555; }
+        #messages { display: flex; flex-direction: column; gap: 8px; }
+        .message { background: #2d2d2d; padding: 12px; border-radius: 4px; border-left: 3px solid #4ec9b0; }
+        .message .meta { display: flex; gap: 16px; margin-bottom: 6px; }
+        .message .topic { color: #569cd6; font-weight: bold; }
+        .message .time { color: #808080; font-size: 0.85em; }
+        .message .payload { color: #ce9178; white-space: pre-wrap; word-break: break-all; }
+        #empty { color: #555; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Plant Monitoring — MQTT Dashboard</h1>
+    <div id="status" class="disconnected">Disconnected</div>
+
+    <div id="controls">
+        <input id="topic-input" type="text" value="sensors/#" placeholder="Topic filter" />
+        <button id="sub-btn">Subscribe</button>
+        <button id="clear-btn">Clear</button>
+    </div>
+
+    <div id="messages">
+        <div id="empty">Waiting for messages...</div>
+    </div>
+
+    <script>
+        const brokerUrl = 'ws://' + location.hostname + ':8083';
+        const statusEl = document.getElementById('status');
+        const messagesEl = document.getElementById('messages');
+        const emptyEl = document.getElementById('empty');
+        const topicInput = document.getElementById('topic-input');
+
+        let subscribedTopic = topicInput.value;
+
+        const client = mqtt.connect(brokerUrl, {
+            clientId: 'plant-dashboard-' + Math.random().toString(16).substr(2, 8),
+            clean: true,
+            reconnectPeriod: 2000,
+            connectTimeout: 10000,
+            protocolVersion: 4, // MQTT 3.1.1
+        });
+
+        client.on('connect', () => {
+            statusEl.textContent = 'Connected to ' + brokerUrl;
+            statusEl.className = 'connected';
+            client.subscribe(subscribedTopic);
+        });
+
+        client.on('reconnect', () => {
+            statusEl.textContent = 'Reconnecting...';
+            statusEl.className = 'connecting';
+        });
+
+        client.on('close', () => {
+            statusEl.textContent = 'Disconnected';
+            statusEl.className = 'disconnected';
+        });
+
+        client.on('error', (err) => {
+            statusEl.textContent = 'Error: ' + err.message;
+            statusEl.className = 'disconnected';
+        });
+
+        client.on('message', (topic, payload) => {
+            emptyEl.style.display = 'none';
+            let payloadStr = payload.toString();
+            try { payloadStr = JSON.stringify(JSON.parse(payloadStr), null, 2); } catch(e) {}
+
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.innerHTML =
+                '<div class="meta">' +
+                    '<span class="topic">' + escapeHtml(topic) + '</span>' +
+                    '<span class="time">' + new Date().toISOString() + '</span>' +
+                '</div>' +
+                '<pre class="payload">' + escapeHtml(payloadStr) + '</pre>';
+
+            messagesEl.insertBefore(div, messagesEl.firstChild);
+        });
+
+        document.getElementById('sub-btn').addEventListener('click', () => {
+            if (subscribedTopic) client.unsubscribe(subscribedTopic);
+            subscribedTopic = topicInput.value;
+            if (subscribedTopic && client.connected) client.subscribe(subscribedTopic);
+        });
+
+        document.getElementById('clear-btn').addEventListener('click', () => {
+            document.querySelectorAll('.message').forEach(el => el.remove());
+            emptyEl.style.display = '';
+        });
+
+        function escapeHtml(str) {
+            return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+    </script>
+</body>
+</html>
